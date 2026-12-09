@@ -1,0 +1,94 @@
+name: Analyze Student API with SonarQube
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sonar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      SONAR_HOST_URL: http://127.0.0.1:9000
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Start isolated SonarQube and provision analysis access
+        run: |
+          set -euo pipefail
+          available_kib=$(df -Pk /var/lib | awk 'END {print $4}')
+          if (( available_kib < 4194304 )); then
+            echo "The disposable runner needs at least 4 GiB free for SonarQube."
+            exit 1
+          fi
+          sudo sysctl -w vm.max_map_count=524288
+          docker run --detach --rm --name lab06-sonar \
+            --publish 127.0.0.1:9000:9000 \
+            --ulimit nofile=131072:131072 --ulimit nproc=8192:8192 \
+            sonarqube:26.12.0.136340-community
+
+          ready=false
+          for attempt in $(seq 1 60); do
+            if curl -fsS --max-time 4 "$SONAR_HOST_URL/api/system/status" 2>/dev/null |
+              jq -e '.status == "UP"' >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 3
+          done
+          if [[ "$ready" != true ]]; then
+            docker logs --tail 40 lab06-sonar
+            exit 1
+          fi
+
+          # The bootstrap account belongs to this newly started local instance.
+          admin=admin
+          project_key=$(sed -n 's/^sonar.projectKey=//p' sonar-project.properties)
+          [[ "$project_key" =~ ^[a-zA-Z0-9_-]+$ ]]
+          password="Gx1!$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          curl -fsS --user "$admin:$admin" \
+            --data-urlencode "login=$admin" --data-urlencode "previousPassword=$admin" \
+            --data-urlencode "password=$password" "$SONAR_HOST_URL/api/users/change_password"
+          curl -fsS --user "$admin:$password" \
+            --data-urlencode "project=$project_key" --data-urlencode "name=DevOps Lab 06 Student API" \
+            "$SONAR_HOST_URL/api/projects/create" >/dev/null
+          token=$(curl -fsS --user "$admin:$password" \
+            --data-urlencode "name=lab06-scan" --data-urlencode "projectKey=$project_key" \
+            --data-urlencode "type=PROJECT_ANALYSIS_TOKEN" "$SONAR_HOST_URL/api/user_tokens/generate" |
+            jq -er '.token | select(length > 0)')
+          echo "::add-mask::$token"
+          printf 'SONAR_TOKEN=%s\n' "$token" >> "$GITHUB_ENV"
+      - name: Analyze tracked source
+        uses: SonarSource/sonarqube-scan-action@v8.5.1
+      - name: Verify the analysis completed
+        run: |
+          set -euo pipefail
+          task_id=$(sed -n 's/^ceTaskId=//p' .scannerwork/report-task.txt)
+          test -n "$task_id"
+          authorization="Authorization: Bearer $SONAR_TOKEN"
+          for attempt in $(seq 1 30); do
+            status=$(curl -fsS --header "$authorization" --get --data-urlencode "id=$task_id" \
+              "$SONAR_HOST_URL/api/ce/task" | jq -er '.task.status')
+            case "$status" in
+              SUCCESS)
+                echo "SonarQube completed analysis for devops-lab06." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+                ;;
+              FAILED|CANCELED)
+                echo "SonarQube task finished with status $status."
+                exit 1
+                ;;
+            esac
+            sleep 3
+          done
+          echo "SonarQube analysis did not complete before the deadline."
+          exit 1
+      - name: Stop local SonarQube
+        if: always()
+        run: docker stop lab06-sonar >/dev/null 2>&1 || true
