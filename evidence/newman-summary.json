@@ -1,0 +1,16 @@
+{
+  "tool": "Newman 6.2.1",
+  "environment": "Windows, Node 22, loopback API",
+  "requests": {
+    "total": 5,
+    "pending": 0,
+    "failed": 0
+  },
+  "assertions": {
+    "total": 13,
+    "pending": 0,
+    "failed": 0
+  },
+  "failures": 0,
+  "elapsedMs": 1419
+}

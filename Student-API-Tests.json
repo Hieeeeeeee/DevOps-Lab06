@@ -1,0 +1,135 @@
+{
+  "info": {
+    "name": "Student API — Lab 06",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3000"
+    }
+  ],
+  "item": [
+    {
+      "name": "Danh sách",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/students"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Có dữ liệu\", () => pm.expect(pm.response.json().success).to.equal(true));",
+              "pm.test(\"Dữ liệu là mảng\", () => pm.expect(pm.response.json().data).to.be.an('array'));",
+              "pm.test(\"Có ba sinh viên mẫu\", () => pm.expect(pm.response.json().total).to.equal(3));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Chi tiết",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/students/SV001"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Đúng mã\", () => pm.expect(pm.response.json().data.id).to.equal('SV001'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Thêm",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/students",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"id\":\"SV004\",\"name\":\"Pham Thi D\",\"age\":20,\"grade\":\"K21\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.test(\"Tên người vừa thêm\", () => pm.expect(pm.response.json().data.name).to.equal('Pham Thi D'));",
+              "pm.test(\"Đúng lớp\", () => pm.expect(pm.response.json().data.grade).to.equal('K21'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Không tìm thấy",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/students/SV999"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Thất bại hợp lệ\", () => pm.expect(pm.response.json().success).to.equal(false));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Thiếu dữ liệu",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/students",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"id\":\"SV005\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Thất bại hợp lệ\", () => pm.expect(pm.response.json().success).to.equal(false));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
