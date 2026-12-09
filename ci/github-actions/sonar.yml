@@ -57,6 +57,7 @@ jobs:
             --data-urlencode "password=$password" "$SONAR_HOST_URL/api/users/change_password"
           curl -fsS --user "$admin:$password" \
             --data-urlencode "project=$project_key" --data-urlencode "name=DevOps Lab 06 Student API" \
+            --data-urlencode "mainBranch=main" \
             "$SONAR_HOST_URL/api/projects/create" >/dev/null
           token=$(curl -fsS --user "$admin:$password" \
             --data-urlencode "name=lab06-scan" --data-urlencode "projectKey=$project_key" \
@@ -64,6 +65,7 @@ jobs:
             jq -er '.token | select(length > 0)')
           echo "::add-mask::$token"
           printf 'SONAR_TOKEN=%s\n' "$token" >> "$GITHUB_ENV"
+          (umask 077; printf 'machine 127.0.0.1 login %s password %s\n' "$admin" "$password" > "$RUNNER_TEMP/lab06-sonar.netrc")
       - name: Analyze tracked source
         uses: SonarSource/sonarqube-scan-action@v8.5.1
       - name: Verify the analysis completed
@@ -89,6 +91,28 @@ jobs:
           done
           echo "SonarQube analysis did not complete before the deadline."
           exit 1
+      - name: Record measured Bugs and Code Smells
+        run: |
+          set -euo pipefail
+          project_key=$(sed -n 's/^sonar.projectKey=//p' sonar-project.properties)
+          report=$(curl -fsS --max-time 15 --netrc --netrc-file "$RUNNER_TEMP/lab06-sonar.netrc" \
+            --get --data-urlencode "component=$project_key" --data-urlencode "metricKeys=bugs,code_smells" \
+            "$SONAR_HOST_URL/api/measures/component")
+          measure() {
+            jq -er --arg key "$1" '.component.measures[] | select(.metric == $key) | .value | select(test("^[0-9]+$"))' <<< "$report"
+          }
+          bugs=$(measure bugs)
+          smells=$(measure code_smells)
+          {
+            echo "### SonarQube measures"
+            echo
+            echo "| Measure | Count |"
+            echo "| --- | ---: |"
+            printf '| Bugs | %s |\n' "$bugs"
+            printf '| Code Smells | %s |\n' "$smells"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Stop local SonarQube
         if: always()
-        run: docker stop lab06-sonar >/dev/null 2>&1 || true
+        run: |
+          rm -f "$RUNNER_TEMP/lab06-sonar.netrc"
+          docker stop lab06-sonar >/dev/null 2>&1 || true
