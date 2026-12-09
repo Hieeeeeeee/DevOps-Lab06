@@ -18,3 +18,5 @@ Hủy `npm start` bằng Ctrl+C. Newman tự khởi động một API mới trê
 | DAST | Hành vi khi ứng dụng đang chạy | Chưa có báo cáo ZAP thực tế |
 
 SonarScanner đọc `sonar-project.properties` khi chạy trong môi trường đã cấu hình SonarQube. Thiết lập URL và thông tin xác thực tại môi trường chạy. Báo cáo ZAP, ảnh SonarQube và tiêu chí CI tích hợp đầy đủ chưa được kiểm chứng.
+
+API chỉ dùng thư viện chuẩn Node.js. Để chạy riêng API, dùng `node server.js`. Newman chỉ dùng khi kiểm thử collection của lab. `npm audit --omit=dev` không ghi nhận mục cảnh báo ở phạm vi package runtime. Audit đầy đủ còn cảnh báo trong các gói kiểm thử. Xem [kết quả kiểm tra](evidence/static-and-dependency-checks.md).
